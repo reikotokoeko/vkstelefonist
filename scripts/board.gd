@@ -107,7 +107,7 @@ func _draw() -> void:
 			draw_line(p + Vector2(-9, -9), p + Vector2(9, 9), Color(0.16, 0.17, 0.15), 1.0)
 			draw_line(p + Vector2(9, -9), p + Vector2(-9, 9), Color(0.16, 0.17, 0.15), 1.0)
 			continue
-		var busy := id == front or id == rear
+		var busy: bool = (id == front or id == rear)
 		draw_circle(p, 13.0, Color(0.02, 0.02, 0.02))
 		draw_circle(p, 13.0, Color(0.45, 0.42, 0.3), false, 1.5)
 		draw_circle(p, 5.0, Color(0.0, 0.0, 0.0) if not busy else Color(0.6, 0.5, 0.2))

@@ -61,10 +61,9 @@ jobs:
         run: godot --headless --import 2>&1 | tee import.log || true
 
       - name: Smoke test (run game headless for a few frames)
-        continue-on-error: true
         run: |
-          godot --headless --quit-after 240 2>&1 | tee smoke.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load" smoke.log; then exit 1; fi
+          godot --headless --quit-after 300 2>&1 | tee smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load" smoke.log; then echo "::error::Ошибки в скриптах игры"; exit 1; fi
 
       - name: Diagnostics
         run: |

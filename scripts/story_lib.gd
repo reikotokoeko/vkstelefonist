@@ -34,7 +34,7 @@ static func opt(text: String, reply: Array = [], trust: Dictionary = {}, flag: S
 
 ## Звонок: лампочка на гнезде line, реплики звонящего req, просьба соединить с target,
 ## подслушанный разговор talk, запись в журнал jr. extra: ask (выбор), after (реплики после).
-static func call(line: int, who: String, req: Array, target: int, talk: Array, jr: String, extra: Dictionary = {}) -> Dictionary:
+static func ring(line: int, who: String, req: Array, target: int, talk: Array, jr: String, extra: Dictionary = {}) -> Dictionary:
 	var d := {"t": "call", "line": line, "who": who, "req": req, "target": target, "talk": talk, "jr": jr}
 	d.merge(extra)
 	return d
