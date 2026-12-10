@@ -17,7 +17,7 @@ uniform vec3 lamp1_pos = vec3(0.0, 2.35, 0.0);
 uniform vec4 lamp1_color : source_color = vec4(0.85, 0.95, 0.85, 1.0);
 uniform float lamp1_range = 6.5;
 uniform float lamp1_level = 1.0;      // мерцание 0..1
-uniform vec3 lamp2_pos = vec3(0.6, 1.05, -0.6);
+uniform vec3 lamp2_pos = vec3(1.0, 1.15, -1.35);
 uniform vec4 lamp2_color : source_color = vec4(1.0, 0.75, 0.4, 1.0);
 uniform float lamp2_range = 2.6;
 uniform float lamp2_level = 1.0;
@@ -64,15 +64,15 @@ void fragment() {
 	float d1 = length(l1);
 	float a1 = clamp(1.0 - d1 / lamp1_range, 0.0, 1.0);
 	float n1 = max(dot(v_nrm, l1 / max(d1, 0.001)), 0.0) * 0.6 + 0.4;
-	vec3 light = ambient.rgb + lamp1_color.rgb * a1 * a1 * n1 * 1.5 * lamp1_level;
+	vec3 lit = ambient.rgb + lamp1_color.rgb * a1 * a1 * n1 * 1.5 * lamp1_level;
 
 	vec3 l2 = lamp2_pos - v_world;
 	float d2 = length(l2);
 	float a2 = clamp(1.0 - d2 / lamp2_range, 0.0, 1.0);
 	float n2 = max(dot(v_nrm, l2 / max(d2, 0.001)), 0.0) * 0.7 + 0.3;
-	light += lamp2_color.rgb * a2 * a2 * n2 * 1.3 * lamp2_level;
+	lit += lamp2_color.rgb * a2 * a2 * n2 * 1.3 * lamp2_level;
 
-	col *= light;
+	col *= lit;
 	col += emit_color.rgb * emit;
 
 	float f = clamp((v_w - fog_start) / (fog_end - fog_start), 0.0, 1.0);

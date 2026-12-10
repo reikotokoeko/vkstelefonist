@@ -65,6 +65,16 @@ jobs:
           godot --headless --quit-after 300 2>&1 | tee smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load" smoke.log; then echo "::error::Ошибки в скриптах игры"; exit 1; fi
 
+      - name: Screenshots (software GL)
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 libegl1 libxcursor1 libxinerama1 libxi6 libxrandr2 libasound2t64 > /dev/null
+          mkdir -p shots
+          LASTLINE_SHOTS="$PWD/shots" LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" \
+            godot --rendering-driver opengl3 --resolution 1280x720 --quit-after 2400 2>&1 | tee shots.log || true
+          ls -la shots
+
       - name: Diagnostics
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -86,6 +96,13 @@ jobs:
             import.log
             smoke.log
             export.log
+            shots.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
 
       - uses: actions/upload-artifact@v4
         with:

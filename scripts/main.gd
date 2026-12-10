@@ -17,6 +17,8 @@ func _ready() -> void:
 	board.jack_pressed.connect(func(_id): Sfx.play("relay_click", -10.0))
 	_build_menu()
 	show_menu()
+	if OS.has_environment("LASTLINE_SHOTS"):
+		add_child(preload("res://scripts/shots.gd").new())
 
 
 func _process(_delta: float) -> void:
