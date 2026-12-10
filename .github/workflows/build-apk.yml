@@ -66,10 +66,17 @@ jobs:
           godot --headless --quit-after 240 2>&1 | tee smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load" smoke.log; then exit 1; fi
 
+      - name: Diagnostics
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "--- templates"; ls -la "$HOME/.local/share/godot/export_templates/" 2>&1 | head; ls "$HOME/.local/share/godot/export_templates/"*/ 2>&1 | head -40
+          echo "--- sdk"; ls "$SDK"; ls "$SDK/cmdline-tools" 2>&1; ls "$SDK/platforms" 2>&1; ls "$SDK/platform-tools" 2>&1 | head -5
+          echo "--- java"; java -version 2>&1 | head -2
+
       - name: Export APK
         run: |
           mkdir -p build
-          godot --headless --export-debug "Android" build/lastline.apk 2>&1 | tee export.log
+          godot --headless --verbose --export-debug "Android" build/lastline.apk 2>&1 | tee export.log
           ls -la build
 
       - uses: actions/upload-artifact@v4
