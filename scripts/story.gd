@@ -7,7 +7,7 @@ const B := preload("res://scripts/story_b.gd")
 const VOICES := {
 	"Селезнёв": "selezn", "Селезнёв (за стеной)": "selezn", "Погодин": "pogodin", "Неизвестный": "unknown",
 	"Вы": "player", "Ваш голос": "player", "Караул": "soldier", "Солдат": "soldier", "Голос": "unknown",
-	"Женщина": "caller",
+	"Женщина": "caller", "Холоденов": "pogodin", "Коленченко": "pogodin", "Шалаев": "selezn", "Пономарёв": "selezn", "Малюк": "soldier", "Сергеев": "soldier", "Поляков": "soldier", "Власов": "selezn",
 }
 
 

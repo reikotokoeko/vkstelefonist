@@ -28,8 +28,20 @@ static func choice(options: Array) -> Dictionary:
 
 
 ## Вариант выбора: текст кнопки, ответные реплики, эффекты.
-static func opt(text: String, reply: Array = [], trust: Dictionary = {}, flag: String = "") -> Dictionary:
-	return {"text": text, "reply": reply, "trust": trust, "flag": flag}
+static func opt(text: String, reply: Array = [], trust: Dictionary = {}, flag: String = "", fx: Dictionary = {}) -> Dictionary:
+	return {"text": text, "reply": reply, "trust": trust, "flag": flag, "fx": fx}
+
+
+## Условный шаг: выполняется только если флаг if_flag установлен / unless_flag нет.
+static func cond(step: Dictionary, if_flag: String = "", unless_flag: String = "") -> Dictionary:
+	step["if"] = if_flag
+	step["unless"] = unless_flag
+	return step
+
+
+## Изменение скрытых параметров (дисциплина, подозрение, усталость, самообладание).
+static func fx(values: Dictionary) -> Dictionary:
+	return {"t": "fx", "fx": values}
 
 
 ## Звонок: лампочка на гнезде line, реплики звонящего req, просьба соединить с target,

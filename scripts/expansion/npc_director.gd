@@ -9,9 +9,10 @@ signal npc_arrived(npc_id: String, waypoint: String)
 var actors: Dictionary = {}
 var schedules: Dictionary = {}
 var _clock_minutes := 22 * 60
-var _accum := 0.0
 
 func register_actor(npc_id: String, actor: Node3D, agent: NavigationAgent3D, route: Array[String], speed := 1.0) -> void:
+	agent.path_desired_distance = 0.25
+	agent.target_desired_distance = 0.3
 	actors[npc_id] = {"actor": actor, "agent": agent, "route": route, "route_index": 0, "speed": speed, "wait": 0.0, "paused": false}
 	if not route.is_empty():
 		agent.target_position = _waypoint_position(route[0])
@@ -25,39 +26,58 @@ func set_story_clock(hour: int, minute: int) -> void:
 		for entry in schedules[id]:
 			var start := int(entry.get("start", 0))
 			var finish := int(entry.get("end", 1440))
-			if _clock_minutes >= start and _clock_minutes < finish:
-				_set_route_index(str(id), int(entry.get("route_index", 0)))
+			var inside := (_clock_minutes >= start and _clock_minutes < finish) if start <= finish else (_clock_minutes >= start or _clock_minutes < finish)
+			if inside:
+				var idx := int(entry.get("route_index", 0))
+				if actors.has(id) and int(actors[id].route_index) != idx:
+					_set_route_index(str(id), idx)
 				break
 
 func pause_actor(npc_id: String, paused: bool) -> void:
 	if actors.has(npc_id):
 		actors[npc_id].paused = paused
 
-func _process(delta: float) -> void:
-	_accum += delta
-	if _accum < update_interval:
+## Мгновенно поставить актёра на текущую точку расписания.
+func snap_actor(npc_id: String) -> void:
+	if not actors.has(npc_id):
 		return
-	var step := _accum
-	_accum = 0.0
+	var data: Dictionary = actors[npc_id]
+	if data.route.is_empty():
+		return
+	var pos := _waypoint_position(data.route[int(data.route_index)])
+	(data.actor as Node3D).global_position = pos
+	data.agent.target_position = pos
+
+func is_moving(npc_id: String) -> bool:
+	if not actors.has(npc_id):
+		return false
+	var data: Dictionary = actors[npc_id]
+	return not data.paused and not data.agent.is_navigation_finished()
+
+func _process(delta: float) -> void:
 	for npc_id in actors:
 		var data: Dictionary = actors[npc_id]
-		if data.paused or data.route.is_empty():
-			continue
 		var actor: Node3D = data.actor
 		var agent: NavigationAgent3D = data.agent
-		if actor == null or agent == null or not is_instance_valid(actor):
+		if actor == null or agent == null or not is_instance_valid(actor) or not actor.visible:
+			continue
+		if data.paused or data.route.is_empty():
 			continue
 		if agent.is_navigation_finished():
-			data.wait = float(data.wait) + step
-			if data.wait > 1.5:
+			if schedules.has(npc_id):
+				continue  # по расписанию стоит на точке
+			data.wait = float(data.wait) + delta
+			if data.wait > 4.0:
 				_advance_route(npc_id)
 			continue
 		var next := agent.get_next_path_position()
 		var flat := next - actor.global_position
 		flat.y = 0.0
-		if flat.length() > 0.08:
-			actor.global_position += flat.normalized() * float(data.speed) * step
-			actor.look_at(Vector3(next.x, actor.global_position.y, next.z), Vector3.UP)
+		if flat.length() > 0.02:
+			var step := minf(flat.length(), float(data.speed) * 1.3 * delta)
+			actor.global_position += flat.normalized() * step
+			var want := atan2(-flat.x, -flat.z)
+			actor.rotation.y = lerp_angle(actor.rotation.y, want, clampf(delta * 8.0, 0.0, 1.0))
 
 func _advance_route(npc_id: String) -> void:
 	var data: Dictionary = actors[npc_id]

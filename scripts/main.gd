@@ -1,9 +1,8 @@
-extends "res://scripts/ui_base.gd"
+extends "res://scripts/explore.gd"
 ## Главный сценарий игры: меню, смены, звонки, события, концовки.
 
 signal _wj
 
-var menu: Control
 var _wj_id := -1
 var _wj_done := false
 var _ring_gen := 0
@@ -14,14 +13,18 @@ var _running := false
 func _ready() -> void:
 	GameState.load_endings_only()
 	build_scene()
+	build_explore()
 	board.jack_pressed.connect(func(_id): Sfx.play("relay_click", -10.0))
 	_build_menu()
 	show_menu()
-	if OS.has_environment("LASTLINE_SHOTS"):
+	if OS.has_environment("LASTLINE_TOUR"):
+		add_child(preload("res://scripts/dev_tour.gd").new())
+	elif OS.has_environment("LASTLINE_SHOTS"):
 		add_child(preload("res://scripts/shots.gd").new())
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	explore_process(delta)
 	if menu != null and menu.visible:
 		var t := Time.get_ticks_msec() * 0.001
 		world.target_yaw = sin(t * 0.12) * 0.6
@@ -60,8 +63,8 @@ func _build_menu() -> void:
 	vb.set_anchors_preset(Control.PRESET_CENTER)
 	vb.offset_left = -110
 	vb.offset_right = 110
-	vb.offset_top = -30
-	vb.offset_bottom = 110
+	vb.offset_top = -40
+	vb.offset_bottom = 150
 	vb.add_theme_constant_override("separation", 8)
 	menu.add_child(vb)
 	var b_new := _button("НАЧАТЬ СМЕНУ")
@@ -73,6 +76,10 @@ func _build_menu() -> void:
 	b_cont.pressed.connect(func(): _start(false))
 	b_cont.name = "ContinueButton"
 	vb.add_child(b_cont)
+	var b_set := _button("НАСТРОЙКИ")
+	b_set.custom_minimum_size = Vector2(0, 32)
+	b_set.pressed.connect(func(): build_settings(true))
+	vb.add_child(b_set)
 	var b_end := _button("КОНЦОВКИ")
 	b_end.custom_minimum_size = Vector2(0, 32)
 	b_end.pressed.connect(_show_endings)
@@ -99,7 +106,7 @@ func show_menu() -> void:
 
 func _show_endings() -> void:
 	var lines := "КОНЦОВКИ\n\n"
-	for id in ["dembel", "smena", "soedinenie", "line13"]:
+	for id in GameState.ENDINGS:
 		if GameState.unlocked_endings.has(id):
 			lines += Story.ending(id).title + "\n"
 		else:
@@ -118,10 +125,12 @@ func _start(new_game: bool) -> void:
 	if _running:
 		return
 	_running = true
+	var resumed := false
 	if new_game:
 		GameState.reset()
 	else:
-		if not GameState.load_game():
+		resumed = GameState.load_game()
+		if not resumed:
 			GameState.reset()
 	menu.visible = false
 	Sfx.stop_all_loops()
@@ -137,30 +146,61 @@ func _start(new_game: bool) -> void:
 	_mistakes = 0
 	waiting_line = -1
 	busy = false
+	walking = false
+	interacting = false
+	in_call = false
+	world.use_walk_camera(false)
 	set_look(false)
 	world.set_light_level(1.0)
 	world.lamps_off_all()
 	world.show_figure(false)
 	world.door_angle(0.0, 0.1)
-	set_clock("22:00")
-	await _run_game()
+	set_clock(clock_str_from(GameState.clock_min) if resumed else "22:00")
+	await _run_game(resumed)
 	_running = false
 	show_menu()
 
 
-func _run_game() -> void:
+func clock_str_from(minutes: int) -> String:
+	var m := minutes % (24 * 60)
+	return "%02d:%02d" % [m / 60, m % 60]
+
+
+func _run_game(resumed: bool = false) -> void:
+	var first := true
 	while GameState.chapter <= 5:
+		GameState.clock_min = clock_min
 		GameState.save_game()
-		post_mat.set_shader_parameter("grain", 0.05 + 0.012 * GameState.chapter)
+		post_mat.set_shader_parameter("grain", 0.05 + 0.012 * GameState.chapter + (100 - GameState.value("composure")) * 0.0006)
 		var steps := Story.chapter(GameState.chapter)
-		for s in steps:
+		var start := GameState.step if (resumed and first) else 0
+		first = false
+		chapter_started()
+		for i in range(start, steps.size()):
+			var s: Dictionary = steps[i]
+			GameState.step = i
+			if s.get("if", "") != "" and not GameState.has_flag(s["if"]):
+				continue
+			if s.get("unless", "") != "" and GameState.has_flag(s["unless"]):
+				continue
+			if s.t in ["call", "choice", "final"]:
+				GameState.clock_min = clock_min
+				GameState.save_game()
 			var r: String = await _run_step(s)
+			_last_t = s.t
 			if r == "ended":
 				return
+			GameState.step = i + 1
+		GameState.step = 0
 		GameState.chapter += 1
 
 
+var _last_t := ""
+
+
 func _run_step(s: Dictionary) -> String:
+	if s.t in ["narr", "say", "event", "choice", "final"]:
+		await ensure_desk()
 	match s.t:
 		"narr":
 			await narr(s.text)
@@ -182,6 +222,9 @@ func _run_step(s: Dictionary) -> String:
 			await _run_call(s)
 		"ghost":
 			await _run_ghost(s)
+		"fx":
+			for k in s.fx.keys():
+				GameState.adjust(k, int(s.fx[k]))
 		"final":
 			await _run_final()
 			return "ended"
@@ -310,9 +353,19 @@ func _do_connect(target: int, front: int) -> void:
 
 # ---------- звонки ----------
 
+func _call_prelude(line: int) -> void:
+	if _last_t != "call":
+		await free_time(randf_range(16.0, 26.0))
+	await _wait_for_answer(line)
+	if GameState.has_flag("ignored_call") and not GameState.has_flag("ignored_noted"):
+		GameState.set_flag("ignored_noted")
+		await say([["Погодин", "Телефонист, где вы ходите? Вызов горел."], ["Вы", "Виноват."]])
+
+
 func _run_call(s: Dictionary) -> void:
 	var line: int = s.line
-	await _wait_for_answer(line)
+	await _call_prelude(line)
+	in_call = true
 	await say(s.req)
 	if s.has("ask"):
 		await _run_choice(s.ask)
@@ -332,6 +385,7 @@ func _run_call(s: Dictionary) -> void:
 		GameState.add_journal(clock_str(), s.jr)
 	else:
 		advance_clock(randi_range(3, 9))
+	in_call = false
 	busy = false
 	update_hud()
 	await get_tree().create_timer(0.8).timeout
@@ -339,12 +393,14 @@ func _run_call(s: Dictionary) -> void:
 
 func _run_ghost(s: Dictionary) -> void:
 	var line: int = s.line
-	await _wait_for_answer(line)
+	await _call_prelude(line)
+	in_call = true
 	await say(s.talk)
 	_hangup()
 	if s.jr != "":
 		advance_clock(randi_range(3, 9))
 		GameState.add_journal(clock_str(), s.jr)
+	in_call = false
 	busy = false
 	update_hud()
 	await get_tree().create_timer(0.8).timeout
@@ -355,13 +411,7 @@ func _run_choice(options: Array) -> void:
 	for o in options:
 		labels.append(o.text)
 	var idx: int = await choose(labels)
-	var chosen: Dictionary = options[idx]
-	for k in chosen.trust.keys():
-		GameState.change_trust(k, chosen.trust[k])
-	if chosen.flag != "":
-		GameState.set_flag(chosen.flag)
-	if not chosen.reply.is_empty():
-		await say(chosen.reply)
+	await apply_opt(options[idx])
 
 
 # ---------- события ----------
@@ -482,13 +532,47 @@ func _secret13(secs: float) -> void:
 # ---------- финал ----------
 
 func _run_final() -> void:
+	GameState.clock_min = clock_min
+	GameState.save_game()
+	if GameState.value("composure") <= 15:
+		await narr("Ты смотришь на дверь, на шнуры, на лампу.\nВыбрать не получается. Руки не слушаются.\n\nСтук становится ровным, как пульс.")
+		await _play_ending("sryv")
+		return
 	var opts: Array = ["Выдернуть шнур и ждать утра", "Ответить на последний вызов", "Открыть дверь"]
 	var ids: Array = ["dembel", "smena", "soedinenie"]
 	if GameState.has_flag("line13_open"):
 		opts.append("Соединить тринадцатую с тринадцатой")
 		ids.append("line13")
+	if GameState.docs_found.size() >= 5 and GameState.docs_found.has("zone_ledger") and GameState.value("suspicion") < 45:
+		opts.append("Составить рапорт и передать найденные журналы")
+		ids.append("otchet")
+	if GameState.value("suspicion") >= 45:
+		opts.append("Впустить комиссию, которая стучит")
+		ids.append("proverka")
 	var idx: int = await choose(opts)
 	await _play_ending(ids[idx])
+
+
+func _ending_extra(id: String) -> String:
+	var t := ""
+	match id:
+		"dembel":
+			if GameState.has_flag("unplugged") and int(GameState.trust.selezn) >= 2:
+				t = "\n\nНа КПП тебя ждёт капитан Селезнёв с чайником. Он единственный, кто помнит, что ты здесь был."
+			elif not GameState.has_flag("unplugged"):
+				t = "\n\nШнуры, которые ты не стал трогать раньше, к утру всё равно оказались выдернуты."
+		"smena":
+			if GameState.has_flag("kept_line") and int(GameState.trust.pogodin) >= 2:
+				t = "\n\nПогодин лично вписывает тебя в график. Смена: ночная. Без даты окончания."
+		"soedinenie":
+			if GameState.has_flag("opened_door"):
+				t = "\n\nЭту дверь ты уже открывал однажды. Теперь она ждала именно тебя."
+		"line13":
+			if GameState.has_flag("zone_cord_pulled"):
+				t += "\n\nВ закрытой зоне старый коммутатор звонит одновременно с твоим."
+	if GameState.repairs.values().count("ok") >= 3 and id != "sryv":
+		t += "\n\nАппаратура работала безупречно до самого конца. Это тоже кто-то заметил."
+	return t
 
 
 func _play_ending(id: String) -> void:
@@ -497,8 +581,10 @@ func _play_ending(id: String) -> void:
 	Sfx.play("static", -4.0)
 	glitch(1.0, 1.5)
 	await get_tree().create_timer(1.8).timeout
-	await narr(e.text)
+	await narr(e.text + _ending_extra(id))
 	await narr("КОНЕЦ\n\n" + e.title)
 	GameState.unlock_ending(id)
 	GameState.chapter = 1
+	GameState.step = 0
+	GameState.clock_min = 22 * 60
 	GameState.save_game()

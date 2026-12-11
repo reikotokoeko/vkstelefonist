@@ -19,6 +19,7 @@ var evidence_marked: Array = []
 var npc_talks := {}      # npc_id -> сколько раз говорили
 var repairs := {}        # repair_id -> "ok" | "fail"
 var clock_min := 22 * 60
+var step := 0   # индекс шага внутри главы (для продолжения)
 var manual_save_chapter := 0
 var cons: ConsequenceSystem
 
@@ -39,6 +40,7 @@ func reset() -> void:
 	npc_talks = {}
 	repairs = {}
 	clock_min = 22 * 60
+	step = 0
 	cons.restore({})
 	cons.values = {"discipline": 0, "suspicion": 0, "fatigue": 0, "composure": 100}
 	cons.flags = flags
@@ -111,6 +113,7 @@ func save_game() -> void:
 	cfg.set_value("save", "talks", npc_talks)
 	cfg.set_value("save", "repairs", repairs)
 	cfg.set_value("save", "clock", clock_min)
+	cfg.set_value("save", "step", step)
 	cfg.set_value("save", "cons", cons.snapshot())
 	cfg.save(SAVE_PATH)
 
@@ -136,6 +139,7 @@ func load_game() -> bool:
 	npc_talks = cfg.get_value("save", "talks", {})
 	repairs = cfg.get_value("save", "repairs", {})
 	clock_min = int(cfg.get_value("save", "clock", 22 * 60))
+	step = int(cfg.get_value("save", "step", 0))
 	cons.restore(cfg.get_value("save", "cons", {}))
 	cons.flags = flags
 	for k in ["selezn", "pogodin", "unknown"]:

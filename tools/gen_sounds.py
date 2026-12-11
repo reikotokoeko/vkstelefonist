@@ -180,7 +180,105 @@ def jingle_title():
     return loopable(x + lowpass(rng.normal(0, 1, len(t)), 30) * 2.0, 0.5)
 
 
+
+# ---------- дополнительные звуки исследовательской части (python3 tools/gen_sounds.py --extra) ----------
+
+def step():
+    t = t_axis(0.16)
+    n = lowpass(rng.normal(0, 1, len(t)), 4)
+    return (np.sin(2 * np.pi * 70 * t) * 0.8 + n * 0.6) * np.exp(-t * 28)
+
+
+def door_open():
+    t = t_axis(0.7)
+    latch = np.sin(2 * np.pi * 900 * t) * np.exp(-t * 60) * 0.5
+    f = 150 + 60 * np.sin(2 * np.pi * 1.3 * t)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    creak = (np.sign(np.sin(ph)) * 0.25 + rng.normal(0, 0.08, len(t))) * env(len(t), 0.1, 0.3)
+    return lowpass(latch + creak, 2)
+
+
+def door_locked():
+    out = np.zeros(int(SR * 0.5))
+    for st in (0.0, 0.15, 0.3):
+        t = t_axis(0.09)
+        k = (np.sin(2 * np.pi * 420 * t) + rng.normal(0, 0.6, len(t))) * np.exp(-t * 45)
+        i = int(SR * st)
+        out[i:i + len(k)] += k
+    return out
+
+
+def pipe_tick():
+    t = t_axis(0.5)
+    x = np.sin(2 * np.pi * 640 * t) * np.exp(-t * 14) + 0.5 * np.sin(2 * np.pi * 1210 * t) * np.exp(-t * 20)
+    return x
+
+
+def steps_far():
+    out = np.zeros(int(SR * 3.0))
+    for st in (0.1, 0.65, 1.2, 1.75, 2.3):
+        t = t_axis(0.2)
+        k = lowpass(rng.normal(0, 1, len(t)), 12) * np.exp(-t * 20) + np.sin(2 * np.pi * 60 * t) * np.exp(-t * 18)
+        i = int(SR * st)
+        out[i:i + len(k)] += k
+    return out
+
+
+def repair_ok():
+    t = t_axis(0.5)
+    a = np.sin(2 * np.pi * 660 * t) * (t < 0.2)
+    b = np.sin(2 * np.pi * 880 * t) * (t >= 0.2)
+    return (a + b) * env(len(t), 0.01, 0.2)
+
+
+def rustle():
+    t = t_axis(0.8)
+    n = rng.normal(0, 1, len(t))
+    return (n - lowpass(n, 5)) * np.sin(np.pi * t / 0.8) ** 2
+
+
+def key_jingle():
+    out = np.zeros(int(SR * 0.6))
+    for st, f in ((0.0, 2100), (0.08, 2600), (0.17, 1900)):
+        t = t_axis(0.25)
+        k = np.sin(2 * np.pi * f * t) * np.exp(-t * 22)
+        i = int(SR * st)
+        out[i:i + len(k)] += k
+    return out
+
+
+def radio_burst():
+    t = t_axis(1.2)
+    n = rng.normal(0, 1, len(t))
+    x = (n - lowpass(n, 2)) * (0.4 + 0.6 * (np.sin(2 * np.pi * 7 * t) > 0))
+    return x * np.exp(-t * 1.5)
+
+
+def vent_stop():
+    t = t_axis(2.0)
+    n = lowpass(rng.normal(0, 1, len(t)), 30) * 4
+    return n * np.exp(-t * 1.2) + np.sin(2 * np.pi * 50 * t * (1 - 0.3 * t / 2)) * 0.2 * np.exp(-t * 1.2)
+
+
+def gen_extra():
+    save("step", step(), 0.5)
+    save("door_open", door_open(), 0.6)
+    save("door_locked", door_locked(), 0.6)
+    save("pipe_tick", pipe_tick(), 0.4)
+    save("steps_far", steps_far(), 0.5)
+    save("repair_ok", repair_ok(), 0.4)
+    save("rustle", rustle(), 0.4)
+    save("key_jingle", key_jingle(), 0.4)
+    save("radio_burst", radio_burst(), 0.4)
+    save("vent_stop", vent_stop(), 0.5)
+
+
 if __name__ == "__main__":
+    import sys
+    if "--extra" in sys.argv:
+        gen_extra()
+        print("extra audio ->", os.path.abspath(OUT))
+        sys.exit(0)
     save("hum_vent", hum_vent(), 0.5)
     save("buzz", buzz(), 0.25)
     save("relay_click", relay_click(), 0.7)
@@ -197,8 +295,8 @@ if __name__ == "__main__":
     save("page", page(), 0.5)
     save("error_buzz", error_buzz(), 0.4)
     save("drone_title", jingle_title(), 0.6)
-    blip("voice_kovalev", 110, 0.05, 0.08, 0.7)
-    blip("voice_orlov", 140, 0.02, 0.07, 1.0)
+    blip("voice_selezn", 110, 0.05, 0.08, 0.7)
+    blip("voice_pogodin", 140, 0.02, 0.07, 1.0)
     blip("voice_unknown", 95, 0.18, 0.09, 1.4)
     blip("voice_player", 175, 0.04, 0.07, 0.9)
     blip("voice_caller", 150, 0.06, 0.07, 0.8)
