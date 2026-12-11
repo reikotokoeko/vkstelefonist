@@ -144,7 +144,7 @@ func ceiling_lamp(pos: Vector3, long := 1.0) -> void:
 
 ## Дверь с петлёй в hinge, шириной width, полотно уходит в сторону dir (+1/-1) вдоль оси.
 ## axis "x": стена вдоль X (дверь в z=fixed), "z": стена вдоль Z.
-func door(id: String, label: String, axis: String, fixed: float, hinge: float, width: float, swing_deg: float, tex := "door") -> void:
+func door(id: String, label: String, axis: String, fixed: float, hinge: float, width: float, swing_deg: float, tex := "ext_door") -> void:
 	var pivot := Node3D.new()
 	pivot.position = Vector3(hinge, 0, fixed) if axis == "x" else Vector3(fixed, 0, hinge)
 	props.add_child(pivot)
@@ -152,7 +152,7 @@ func door(id: String, label: String, axis: String, fixed: float, hinge: float, w
 	var wd: float = absf(width)
 	var size := Vector3(wd, 2.0, 0.07) if axis == "x" else Vector3(0.07, 2.0, wd)
 	var cpos := Vector3(sgn * wd * 0.5, 1.0, 0) if axis == "x" else Vector3(0, 1.0, sgn * wd * 0.5)
-	w._box(pivot, cpos, size, m(tex, 0.9))
+	w._box(pivot, cpos, size, m(tex, 0.9, Color(0.8, 0.95, 0.85)))
 	var knob_pos := Vector3(sgn * wd * 0.85, 1.0, 0.05) if axis == "x" else Vector3(0.05, 1.0, sgn * wd * 0.85)
 	w._box(pivot, knob_pos, Vector3(0.06, 0.06, 0.06), m("brass", 1.0))
 	var block := _body(pivot, cpos, size, 1)
@@ -214,10 +214,10 @@ func _build_comm_colliders() -> void:
 # ---------- коридор ----------
 
 func _build_corridor() -> void:
-	var conc := m("concrete", 0.5, Color(0.8, 0.85, 0.8))
-	var paint := m("wall_paint", 0.55)
-	var floor_m := m("floor", 0.9)
-	var ceil_m := m("ceiling", 0.6)
+	var conc := m("ext_concrete", 0.9, Color(0.78, 0.88, 0.8))
+	var paint := m("ext_wall_plaster", 0.9, Color(0.72, 0.9, 0.76))
+	var floor_m := m("ext_floor_terrazzo", 0.9, Color(0.9, 1.0, 0.9))
+	var ceil_m := m("ext_ceiling", 0.8, Color(0.8, 0.85, 0.8))
 	room_shell(2.5, 12.5, -0.25, 1.35, conc, floor_m, ceil_m)
 	# южная и северная стены коридора с проёмами в комнаты
 	wall_line("x", 1.4, 2.5, 12.55, paint, [[4.2, 5.1], [8.9, 9.8]])
@@ -227,7 +227,7 @@ func _build_corridor() -> void:
 	for x in [4.0, 6.5, 9.0, 11.5]:
 		ceiling_lamp(Vector3(x, 0, 0.55), 0.8)
 	# трубы и кабели вдоль потолка
-	var pipe := m("rust", 1.0)
+	var pipe := m("ext_rust", 1.0, Color(0.8, 0.8, 0.8))
 	solid(Vector3(7.5, 2.3, -0.1), Vector3(9.5, 0.1, 0.1), pipe, false)
 	solid(Vector3(7.5, 2.2, -0.1), Vector3(9.5, 0.04, 0.04), m("cable", 1.0), false)
 	# плакаты и таблички
@@ -244,16 +244,16 @@ func _build_corridor() -> void:
 	door("officer", "Дверь: дежурный по КП", "x", -0.3, 4.2, 0.9, 88.0)
 	door("guard", "Дверь: караул", "x", -0.3, 8.9, 0.9, 88.0)
 	door("stairs", "Лестница наверх", "x", -0.3, 11.2, 0.9, 88.0)
-	door("zone", "Тяжёлая дверь", "z", 12.55, 0.1, 0.9, 88.0, "metal")
+	door("zone", "Тяжёлая дверь", "z", 12.55, 0.1, 0.9, 88.0, "ext_metal_plate")
 	# фигура-«силуэт» в коридоре остаётся в world.gd (show_figure)
 
 
 # ---------- комната отдыха ----------
 
 func _build_rest_room() -> void:
-	var paint := m("wall_paint", 0.55)
-	var floor_m := m("floor", 0.9)
-	room_shell(3.0, 6.6, 1.45, 4.6, paint, floor_m, m("ceiling", 0.6))
+	var paint := m("ext_wall_plaster2", 0.9, Color(0.72, 0.9, 0.76))
+	var floor_m := m("ext_floor_lino", 0.9, Color(0.95, 1.0, 0.9))
+	room_shell(3.0, 6.6, 1.45, 4.6, paint, floor_m, m("ext_ceiling", 0.8, Color(0.8, 0.85, 0.8)))
 	wall_line("x", 4.65, 2.95, 6.65, paint)   # южная стена (z=4.65)
 	wall_line("z", 2.95, 1.4, 4.7, paint)
 	wall_line("z", 6.65, 1.4, 4.7, paint)
@@ -286,9 +286,9 @@ func _build_rest_room() -> void:
 # ---------- аппаратная ----------
 
 func _build_apparatus() -> void:
-	var paint := m("wall_paint", 0.55)
-	var metal := m("metal", 0.8, Color(0.7, 0.8, 0.7))
-	room_shell(7.2, 11.6, 1.45, 5.0, paint, m("floor", 0.9), m("ceiling", 0.6))
+	var paint := m("ext_wall_plaster", 0.9, Color(0.7, 0.88, 0.75))
+	var metal := m("ext_metal", 0.9, Color(0.75, 0.85, 0.78))
+	room_shell(7.2, 11.6, 1.45, 5.0, paint, m("ext_floor_terrazzo", 0.9, Color(0.9, 1.0, 0.9)), m("ext_ceiling", 0.8, Color(0.8, 0.85, 0.8)))
 	wall_line("x", 5.05, 7.15, 11.65, paint)
 	wall_line("z", 7.15, 1.4, 5.1, paint)
 	wall_line("z", 11.65, 1.4, 5.1, paint)
@@ -297,6 +297,7 @@ func _build_apparatus() -> void:
 	for i in 3:
 		var x := 8.2 + i * 1.2
 		solid(Vector3(x, 1.0, 4.75), Vector3(0.9, 2.0, 0.45), metal)
+		w._box(props, Vector3(x, 1.3, 4.5), Vector3(0.7, 0.35, 0.02), m("ext_tech_meter" if i % 2 == 0 else "ext_tech_scope", 1.4, Color(0.9, 1.0, 0.9)))
 		var led: ShaderMaterial = w._mat("lamp", 1.0, Color(0.9, 0.15, 0.1), 1.0)
 		w._lamp_meshes.append(led)
 		w._box(props, Vector3(x - 0.25, 1.7, 4.5), Vector3(0.05, 0.05, 0.02), led)
@@ -307,22 +308,22 @@ func _build_apparatus() -> void:
 	solid(Vector3(7.35, 1.3, 2.4), Vector3(0.12, 1.0, 1.1), m("board_panel", 0.8))
 	hotspot("repair_contacts", "Кросс-панель разъёмов", Vector3(7.4, 1.3, 2.4), Vector3(0.3, 1.0, 1.1))
 	# учебная линия (помехи)
-	solid(Vector3(7.35, 1.2, 3.9), Vector3(0.12, 0.6, 0.7), m("bakelite", 1.0))
+	solid(Vector3(7.35, 1.2, 3.9), Vector3(0.12, 0.6, 0.7), m("ext_vent", 1.5, Color(0.8, 0.9, 0.85)))
 	hotspot("repair_noise", "Учебная линия (помехи)", Vector3(7.4, 1.2, 3.9), Vector3(0.3, 0.7, 0.8))
 	hotspot("workbench", "Верстак", Vector3(11.1, 1.0, 2.6), Vector3(0.7, 0.3, 0.6))
 	hotspot("racks", "Стойки аппаратуры", Vector3(9.4, 1.2, 4.7), Vector3(3.6, 2.0, 0.5))
 	text3d("КРОСС", Vector3(7.28, 2.0, 2.4), 90, 0.003)
 	text3d("УЧЕБНАЯ ЛИНИЯ", Vector3(7.28, 1.75, 3.9), 90, 0.003)
 	# трубы
-	solid(Vector3(9.4, 2.3, 1.6), Vector3(4.0, 0.12, 0.12), m("rust", 1.0), false)
+	solid(Vector3(9.4, 2.3, 1.6), Vector3(4.0, 0.12, 0.12), m("ext_rust", 1.0, Color(0.8, 0.8, 0.8)), false)
 
 
 # ---------- помещение дежурного ----------
 
 func _build_officer() -> void:
-	var paint := m("wall_paint", 0.55)
-	var wood := m("wood", 1.0, Color(0.75, 0.75, 0.7))
-	room_shell(3.0, 6.6, -3.9, -0.35, paint, m("floor", 0.9), m("ceiling", 0.6))
+	var paint := m("ext_wall_plaster2", 0.9, Color(0.72, 0.9, 0.76))
+	var wood := m("ext_planks", 0.9, Color(0.8, 0.75, 0.65))
+	room_shell(3.0, 6.6, -3.9, -0.35, paint, m("ext_floor_lino", 0.9, Color(0.95, 1.0, 0.9)), m("ext_ceiling", 0.8, Color(0.8, 0.85, 0.8)))
 	wall_line("x", -3.95, 2.95, 6.65, paint)
 	wall_line("z", 2.95, -4.0, -0.3, paint)
 	wall_line("z", 6.65, -4.0, -0.3, paint)
@@ -342,13 +343,13 @@ func _build_officer() -> void:
 # ---------- караульное помещение ----------
 
 func _build_guard() -> void:
-	var paint := m("wall_paint", 0.55)
-	room_shell(7.2, 10.6, -3.9, -0.35, paint, m("floor", 0.9), m("ceiling", 0.6))
+	var paint := m("ext_wall_plaster", 0.9, Color(0.7, 0.88, 0.75))
+	room_shell(7.2, 10.6, -3.9, -0.35, paint, m("ext_floor_lino", 0.9, Color(0.95, 1.0, 0.9)), m("ext_ceiling", 0.8, Color(0.8, 0.85, 0.8)))
 	wall_line("x", -3.95, 7.15, 10.65, paint)
 	wall_line("z", 7.15, -4.0, -0.3, paint)
 	wall_line("z", 10.65, -4.0, -0.3, paint)
 	ceiling_lamp(Vector3(8.9, 0, -2.1))
-	var wood := m("wood", 1.0, Color(0.75, 0.75, 0.7))
+	var wood := m("ext_planks", 0.9, Color(0.8, 0.75, 0.65))
 	solid(Vector3(9.0, 0.45, -3.4), Vector3(1.6, 0.9, 0.7), wood)
 	solid(Vector3(10.3, 0.25, -2.4), Vector3(0.5, 0.5, 1.4), wood)
 	solid(Vector3(7.6, 0.45, -3.3), Vector3(0.8, 0.9, 1.0), m("olive", 1.0))
@@ -360,8 +361,8 @@ func _build_guard() -> void:
 # ---------- лестница ----------
 
 func _build_stairs() -> void:
-	var conc := m("concrete", 0.5, Color(0.8, 0.85, 0.8))
-	room_shell(11.0, 12.4, -1.6, -0.35, conc, m("floor", 0.9), m("ceiling", 0.6))
+	var conc := m("ext_concrete_form", 0.9, Color(0.75, 0.85, 0.78))
+	room_shell(11.0, 12.4, -1.6, -0.35, conc, m("ext_floor_terrazzo", 0.9, Color(0.9, 1.0, 0.9)), m("ext_ceiling", 0.8, Color(0.8, 0.85, 0.8)))
 	wall_line("x", -1.65, 10.95, 12.45, conc)
 	wall_line("z", 10.95, -1.7, -0.3, conc)
 	wall_line("z", 12.45, -1.7, -0.3, conc)
@@ -376,8 +377,8 @@ func _build_stairs() -> void:
 # ---------- закрытая зона ----------
 
 func _build_closed_zone() -> void:
-	var conc := m("concrete", 0.5, Color(0.7, 0.75, 0.7))
-	room_shell(12.6, 16.6, -0.9, 2.1, conc, m("floor", 0.9, Color(0.8, 0.8, 0.8)), m("ceiling", 0.6))
+	var conc := m("ext_concrete_form", 0.9, Color(0.65, 0.75, 0.68))
+	room_shell(12.6, 16.6, -0.9, 2.1, conc, m("ext_floor_terrazzo", 0.9, Color(0.75, 0.85, 0.75)), m("ext_ceiling", 0.8, Color(0.7, 0.75, 0.7)))
 	wall_line("x", -0.95, 12.55, 16.65, conc)
 	wall_line("x", 2.15, 12.55, 16.65, conc)
 	wall_line("z", 16.65, -1.0, 2.2, conc)

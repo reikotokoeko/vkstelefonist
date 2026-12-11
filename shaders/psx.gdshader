@@ -12,7 +12,7 @@ uniform float affine_amount = 1.0;
 uniform float emit = 0.0;             // самосвечение (лампы)
 uniform vec4 emit_color : source_color = vec4(1.0, 0.95, 0.8, 1.0);
 
-uniform vec4 ambient : source_color = vec4(0.12, 0.13, 0.12, 1.0);
+uniform vec4 ambient : source_color = vec4(0.17, 0.18, 0.17, 1.0);
 uniform vec3 lamp1_pos = vec3(0.0, 2.35, 0.0);
 uniform vec4 lamp1_color : source_color = vec4(0.85, 0.95, 0.85, 1.0);
 uniform float lamp1_range = 6.5;

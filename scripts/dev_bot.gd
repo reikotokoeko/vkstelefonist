@@ -22,7 +22,8 @@ func _log(s: String) -> void:
 
 func _main() -> void:
 	await get_tree().create_timer(1.0).timeout
-	m._start(true)
+	var cont := OS.has_environment("LASTLINE_BOT_CONTINUE")
+	m._start(not cont)
 	_explore_loop.call_deferred()
 	var t := 0.0
 	while true:
@@ -35,8 +36,15 @@ func _main() -> void:
 		else:
 			stall = 0.0
 			last_progress = prog
+		var stop_ch := int(OS.get_environment("LASTLINE_BOT_STOPCH")) if OS.has_environment("LASTLINE_BOT_STOPCH") else 0
+		if stop_ch > 0 and GameState.chapter == stop_ch and GameState.step >= 3 and m.safe_to_save():
+			GameState.clock_min = m.clock_min
+			GameState.save_game()
+			_log("SAVED ch=%d step=%d clock=%d flags=%d docs=%d" % [GameState.chapter, GameState.step, m.clock_min, GameState.flags.size(), GameState.docs_found.size()])
+			get_tree().quit(0)
+			return
 		if stall > 25.0:
-			_log("STALL at %s busy=%s walking=%s interacting=%s free=%s repair=%s dlg=%s narr=%s choice=%s tap=%s typing=%s" % [prog, m.busy, m.walking, m.interacting, m.free_active, m.repair_open, m.dlg.visible, m.narr_panel.visible, m.choice_box.visible, m.tap_catcher.visible, m._typing])
+			_log("STALL at %s busy=%s walking=%s interacting=%s free=%s repair=%s dlg=%s narr=%s choice=%s tap=%s typing=%s hint=%s clk=%s" % [prog, m.busy, m.walking, m.interacting, m.free_active, m.repair_open, m.dlg.visible, m.narr_panel.visible, m.choice_box.visible, m.tap_catcher.visible, m._typing, m.hint_label.text, m.clock_label.text])
 			get_tree().quit(2)
 			return
 		if not m._running and t > 3.0:
@@ -46,6 +54,11 @@ func _main() -> void:
 
 
 func _tick() -> void:
+	if OS.has_environment("LASTLINE_BOT_FORCE") and GameState.chapter == 5 and GameState.step >= 1 and not GameState.has_flag("_forced"):
+		GameState.set_flag("_forced")
+		match OS.get_environment("LASTLINE_BOT_FORCE"):
+			"sryv": GameState.cons.values["composure"] = 5
+			"proverka": GameState.cons.values["suspicion"] = 60
 	# повторяющиеся нажатия
 	if m.repair_open:
 		for c in m.ui.get_children():
@@ -56,7 +69,12 @@ func _tick() -> void:
 					c._close()
 		return
 	if m.choice_box.visible and m.choice_box.get_child_count() > 0:
-		m.choice_made.emit(rng.randi_range(0, m.choice_box.get_child_count() - 1))
+		var n: int = m.choice_box.get_child_count()
+		if OS.has_environment("LASTLINE_BOT_FORCE") and GameState.chapter == 5 and n >= 4:
+			_log("FINAL_OPTIONS=%d" % n)
+			m.choice_made.emit(n - 1)
+		else:
+			m.choice_made.emit(rng.randi_range(0, n - 1))
 		return
 	if m.tap_catcher.visible or m.narr_panel.visible:
 		if m._typing:

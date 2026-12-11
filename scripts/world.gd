@@ -3,6 +3,7 @@ extends Node3D
 
 const SHADER := preload("res://shaders/psx.gdshader")
 const TEX := "res://assets/textures/%s.png"
+const EXT := "res://assets/external/textures/wrad/%s.png"
 const BunkerScript := preload("res://scripts/bunker.gd")
 
 var bunker
@@ -75,7 +76,7 @@ func _mat(tex: String, density: float = 0.5, tint: Color = Color.WHITE, emit: fl
 		return _mat_cache[key]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
-	m.set_shader_parameter("albedo_tex", load(TEX % tex))
+	m.set_shader_parameter("albedo_tex", load((EXT if tex.begins_with("ext_") else TEX) % tex))
 	m.set_shader_parameter("density", density)
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("emit", emit)
