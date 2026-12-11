@@ -11,7 +11,7 @@ var flags: Dictionary = {}
 func adjust(key: String, amount: int) -> int:
 	var old := int(values.get(key, 0))
 	var value := old + amount
-	if key == "composure":
+	if key == "composure" or key == "fatigue":
 		value = clampi(value, 0, 100)
 	else:
 		value = clampi(value, -100, 100)

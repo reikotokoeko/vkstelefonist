@@ -2,8 +2,8 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
-    paths-ignore: ["*.md"]
+    branches: [main, "feature/**"]
+    paths-ignore: ["*.md", "docs/**"]
   workflow_dispatch:
 
 permissions:
@@ -66,6 +66,23 @@ jobs:
           godot --headless --quit-after 300 2>&1 | tee smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load" smoke.log; then echo "::error::Ошибки в скриптах игры"; exit 1; fi
 
+      - name: Bot playthrough (headless, full game)
+        run: |
+          for seed in 1 2; do
+            LASTLINE_BOT=$seed timeout 600 godot --headless 2>&1 | tee bot$seed.log
+            grep -q "BOT FINISHED" bot$seed.log || { echo "::error::Бот не дошёл до концовки (seed $seed)"; exit 1; }
+            if grep -E "SCRIPT ERROR|Parse Error" bot$seed.log; then echo "::error::Ошибки скриптов в прохождении"; exit 1; fi
+          done
+
+      - name: Tour screenshots (software GL)
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 libegl1 libxcursor1 libxinerama1 libxi6 libxrandr2 libasound2t64 > /dev/null || true
+          mkdir -p tour
+          LASTLINE_TOUR="$PWD/tour" LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" \
+            godot --rendering-driver opengl3 --resolution 1280x720 --quit-after 3000 2>&1 | tee tour.log || true
+          ls -la tour
+
       - name: Screenshots (software GL)
         continue-on-error: true
         run: |
@@ -95,6 +112,9 @@ jobs:
           name: logs
           path: |
             import.log
+            bot1.log
+            bot2.log
+            tour.log
             smoke.log
             export.log
             shots.log
@@ -103,7 +123,9 @@ jobs:
         if: always()
         with:
           name: shots
-          path: shots
+          path: |
+            shots
+            tour
 
       - uses: actions/upload-artifact@v4
         with:
@@ -114,7 +136,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" build/lastline.apk \
-            --title "Последняя линия — сборка ${{ github.run_number }}" \
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            TAG="build-${{ github.run_number }}"; EXTRA=""
+          else
+            TAG="expansion-${{ github.run_number }}"; EXTRA="--prerelease"
+          fi
+          gh release create "$TAG" build/lastline.apk $EXTRA \
+            --target "${{ github.sha }}" \
+            --title "Последняя линия — сборка ${{ github.run_number }} (${{ github.ref_name }})" \
             --notes "Скачай lastline.apk на телефон и установи (разреши установку из неизвестных источников)."

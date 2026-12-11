@@ -339,7 +339,10 @@ func show_line(who: String, text: String, strange: bool = false) -> void:
 	dlg_text.visible_characters = 0
 	dlg_text.add_theme_color_override("font_color", C_RED if strange else (Color(0.7, 0.7, 0.66) if who == "" else C_TEXT))
 	dlg_arrow.visible = false
+	dlg_text.add_theme_font_size_override("font_size", int(12 * Settings.text_scale))
+	dlg_name.add_theme_font_size_override("font_size", int(12 * Settings.text_scale))
 	if strange:
+		GameState.adjust("composure", -2)
 		glitch(0.9, 0.5)
 		Sfx.play("static", -14.0)
 	var voice := "" if who == "" else Story.voice_for(who)

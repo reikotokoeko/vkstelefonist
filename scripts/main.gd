@@ -17,7 +17,9 @@ func _ready() -> void:
 	board.jack_pressed.connect(func(_id): Sfx.play("relay_click", -10.0))
 	_build_menu()
 	show_menu()
-	if OS.has_environment("LASTLINE_TOUR"):
+	if OS.has_environment("LASTLINE_BOT"):
+		add_child(preload("res://scripts/dev_bot.gd").new())
+	elif OS.has_environment("LASTLINE_TOUR"):
 		add_child(preload("res://scripts/dev_tour.gd").new())
 	elif OS.has_environment("LASTLINE_SHOTS"):
 		add_child(preload("res://scripts/shots.gd").new())
