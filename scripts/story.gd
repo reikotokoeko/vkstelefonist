@@ -5,7 +5,7 @@ const A := preload("res://scripts/story_a.gd")
 const B := preload("res://scripts/story_b.gd")
 
 const VOICES := {
-	"Ковалёв": "kovalev", "Ковалёв (за стеной)": "kovalev", "Орлов": "orlov", "Неизвестный": "unknown",
+	"Селезнёв": "selezn", "Селезнёв (за стеной)": "selezn", "Погодин": "pogodin", "Неизвестный": "unknown",
 	"Вы": "player", "Ваш голос": "player", "Караул": "soldier", "Солдат": "soldier", "Голос": "unknown",
 	"Женщина": "caller",
 }

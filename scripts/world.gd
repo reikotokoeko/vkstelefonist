@@ -3,6 +3,11 @@ extends Node3D
 
 const SHADER := preload("res://shaders/psx.gdshader")
 const TEX := "res://assets/textures/%s.png"
+const BunkerScript := preload("res://scripts/bunker.gd")
+
+var bunker
+var walk_cam: Camera3D
+var _lamp_slot := -1
 
 var camera: Camera3D
 var yaw := 0.0
@@ -28,6 +33,11 @@ func _ready() -> void:
 	_build_board()
 	_build_desk()
 	_build_corridor()
+	bunker = BunkerScript.new()
+	bunker.name = "Bunker"
+	add_child(bunker)
+	bunker.setup(self)
+	_door_pivot = bunker.doors["comm"].pivot
 	camera = Camera3D.new()
 	camera.fov = 72.0
 	camera.near = 0.05
@@ -39,6 +49,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if walk_cam != null and walk_cam.current:
+		_track_lamp(walk_cam.global_position)
 	yaw = lerp_angle(yaw, target_yaw, clampf(delta * 7.0, 0.0, 1.0))
 	pitch = lerpf(pitch, target_pitch, clampf(delta * 7.0, 0.0, 1.0))
 	_apply_cam()
@@ -53,7 +65,14 @@ func _apply_cam() -> void:
 
 # ---------- материалы и примитивы ----------
 
+var _mat_cache := {}
+
+
 func _mat(tex: String, density: float = 0.5, tint: Color = Color.WHITE, emit: float = 0.0) -> ShaderMaterial:
+	var key := "%s|%s|%s" % [tex, density, tint]
+	var cacheable := emit == 0.0 and tex != "lamp"
+	if cacheable and _mat_cache.has(key):
+		return _mat_cache[key]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
 	m.set_shader_parameter("albedo_tex", load(TEX % tex))
@@ -61,6 +80,8 @@ func _mat(tex: String, density: float = 0.5, tint: Color = Color.WHITE, emit: fl
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("emit", emit)
 	_mats.append(m)
+	if cacheable:
+		_mat_cache[key] = m
 	return m
 
 
@@ -146,8 +167,6 @@ func _build_room() -> void:
 	_door_pivot = Node3D.new()
 	_door_pivot.position = Vector3(2.36, 0.0, 0.0)
 	add_child(_door_pivot)
-	var door := _box(_door_pivot, Vector3(0, 1.0, 0.55), Vector3(0.07, 2.0, 1.1), _mat("door", 0.9))
-	_box(_door_pivot, Vector3(-0.05, 1.05, 0.15), Vector3(0.05, 0.05, 0.12), _mat("brass", 1.0))
 	_interact["door"] = Vector3(2.36, 1.1, 0.55)
 	# рама двери
 	var frame := _mat("metal", 1.0, Color(0.5, 0.55, 0.5))
@@ -203,13 +222,6 @@ func _build_desk() -> void:
 
 
 func _build_corridor() -> void:
-	var conc := _mat("concrete", 0.5, Color(0.8, 0.85, 0.8))
-	var floor_m := _mat("floor", 0.9)
-	_box(self, Vector3(4.2, -0.05, 0.55), Vector3(3.6, 0.1, 1.6), floor_m)
-	_box(self, Vector3(4.2, 2.55, 0.55), Vector3(3.6, 0.1, 1.6), conc)
-	_box(self, Vector3(4.2, 1.25, -0.3), Vector3(3.6, 2.5, 0.1), conc)
-	_box(self, Vector3(4.2, 1.25, 1.4), Vector3(3.6, 2.5, 0.1), conc)
-	_box(self, Vector3(6.05, 1.25, 0.55), Vector3(0.1, 2.5, 1.8), conc)
 	# силуэт в коридоре (скрыт по умолчанию)
 	_figure = Node3D.new()
 	_figure.position = Vector3(5.2, 0, 0.55)
@@ -274,7 +286,7 @@ func set_lamp(idx: int, on: bool) -> void:
 
 
 func lamps_off_all() -> void:
-	for i in range(1, _lamp_meshes.size()):
+	for i in range(1, 15):
 		set_lamp(i, false)
 
 
@@ -283,6 +295,9 @@ func set_light_level(v: float) -> void:
 		m.set_shader_parameter("lamp1_level", v)
 	if _lamp_meshes.size() > 0:
 		_lamp_meshes[0].set_shader_parameter("emit", clampf(v, 0.0, 1.0))
+	if bunker != null:
+		for l in bunker.lamps:
+			l.mat.set_shader_parameter("emit", clampf(v, 0.0, 1.0))
 
 
 func flicker(duration: float = 1.2, end_level: float = 1.0) -> void:
@@ -315,3 +330,38 @@ func door_knock() -> void:
 
 func show_figure(on: bool) -> void:
 	_figure.visible = on
+
+
+# ---------- режим прогулки ----------
+
+func set_walk_camera(cam: Camera3D) -> void:
+	walk_cam = cam
+
+
+func use_walk_camera(on: bool) -> void:
+	if walk_cam == null:
+		return
+	if on:
+		walk_cam.make_current()
+	else:
+		camera.make_current()
+		_set_lamp_pos(Vector3(0.0, 2.35, 0.0))
+
+
+func _track_lamp(p: Vector3) -> void:
+	var best := -1
+	var best_d := 1e9
+	for i in bunker.lamps.size():
+		var d: float = (bunker.lamps[i].pos as Vector3).distance_squared_to(p)
+		if d < best_d:
+			best_d = d
+			best = i
+	if best != _lamp_slot:
+		_lamp_slot = best
+		_set_lamp_pos(bunker.lamps[best].pos)
+
+
+func _set_lamp_pos(pos: Vector3) -> void:
+	for m in _mats:
+		m.set_shader_parameter("lamp1_pos", pos)
+		m.set_shader_parameter("lamp1_range", 7.0)
