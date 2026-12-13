@@ -4,6 +4,7 @@ extends "res://scripts/ui_base.gd"
 
 const Content := preload("res://scripts/content.gd")
 const NpcsScript := preload("res://scripts/npcs.gd")
+const Chat := preload("res://scripts/chat.gd")
 const TouchScript := preload("res://scripts/touch_controls.gd")
 const PlayerScene := preload("res://scenes/player.tscn")
 
@@ -33,6 +34,11 @@ var _jtab := "all"
 var _jtabs_row: HBoxContainer
 var _free_tick := 0.0
 var _last_fatigue_flag := 0
+var toast: Label
+var _toast_t := 0.0
+var _visit_queue: Array = []
+var _met_t := 0.0
+var _cam_saved := {}
 
 
 func build_explore() -> void:
@@ -55,6 +61,14 @@ func build_explore() -> void:
 	npcs = NpcsScript.new()
 	world.add_child(npcs)
 	npcs.setup(world, world.bunker)
+	npcs.arrived_at.connect(_on_npc_arrived)
+	toast = _label("", 8, C_TEXT)
+	toast.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	toast.offset_top = 40
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast.visible = false
+	ui.add_child(toast)
 	btn_stand = _button("ВСТАТЬ")
 	btn_stand.pressed.connect(func(): enter_walk())
 	hud.add_child(btn_stand)
@@ -86,8 +100,8 @@ func _apply_settings() -> void:
 	if post_mat != null:
 		post_mat.set_shader_parameter("vignette", 0.45 if Settings.quality == 0 else 0.6)
 	for m in world._mats:
-		m.set_shader_parameter("snap_res", [320.0, 160.0, 120.0][Settings.quality])
-		m.set_shader_parameter("affine_amount", [0.0, 0.35, 0.6][Settings.quality])
+		m.set_shader_parameter("snap_res", [1000.0, 640.0, 240.0][Settings.quality])
+		m.set_shader_parameter("affine_amount", [0.0, 0.0, 0.2][Settings.quality])
 	if ambient != null:
 		ambient.min_interval = [60.0, 38.0, 30.0][Settings.quality]
 		ambient.max_interval = ambient.min_interval + 30.0
@@ -103,6 +117,9 @@ func _on_value(key: String, _v: int) -> void:
 
 func set_clock(v: String) -> void:
 	super.set_clock(v)
+	if GameState.ch_start_ch != GameState.chapter:
+		GameState.ch_start_ch = GameState.chapter
+		GameState.ch_start = clock_min % 1440
 	_after_clock(true)
 
 
@@ -115,7 +132,7 @@ func advance_clock(minutes: int) -> void:
 func _after_clock(snap: bool) -> void:
 	GameState.clock_min = clock_min
 	if npcs != null:
-		npcs.set_state(GameState.chapter, clock_min % 1440)
+		npcs.set_state(GameState.chapter, clock_min % 1440, snap)
 		if snap:
 			npcs.snap_all()
 	var f := GameState.value("fatigue")
@@ -134,7 +151,7 @@ func _after_clock(snap: bool) -> void:
 
 func chapter_started() -> void:
 	_last_fatigue_flag = 0
-	npcs.set_state(GameState.chapter, clock_min % 1440)
+	npcs.set_state(GameState.chapter, clock_min % 1440, true)
 	npcs.snap_all()
 	ambient.enabled = true
 
@@ -246,8 +263,15 @@ func explore_process(delta: float) -> void:
 			_call_wait = 0.0
 		_npc_reactions(delta)
 		_door_autoclose(delta)
+		_meet_check(delta)
 	else:
 		_call_wait = 0.0
+	if _toast_t > 0.0:
+		_toast_t -= delta
+		toast.modulate.a = clampf(_toast_t, 0.0, 1.0)
+		if _toast_t <= 0.0:
+			toast.visible = false
+	_visit_tick()
 	if ambient != null:
 		ambient.enabled = (not in_menu) and not pause_open and GameState.chapter >= 1 and _running_game()
 
@@ -409,12 +433,117 @@ func _read_doc(id: String) -> void:
 		update_hud()
 
 
+func show_toast(text: String, secs := 3.5) -> void:
+	toast.text = text
+	toast.visible = true
+	toast.modulate.a = 1.0
+	_toast_t = secs
+
+
+## Первая встреча: человек в поле зрения и без стен — он попадает в «ЛИЦА» журнала.
+func _meet_check(delta: float) -> void:
+	_met_t += delta
+	if _met_t < 0.5 or busy:
+		return
+	_met_t = 0.0
+	var cam: Camera3D = world.walk_cam
+	for id in npcs.actors.keys():
+		if GameState.met.has(id) or not npcs.actors[id].visible:
+			continue
+		var dist: float = cam.global_position.distance_to(npcs.face_point(id))
+		if dist > 7.0:
+			continue
+		var to: Vector3 = npcs.face_point(id) - cam.global_position
+		if (-cam.global_transform.basis.z).dot(to.normalized()) < 0.5:
+			continue
+		if npcs.can_see(id, cam.global_position):
+			_mark_met(id)
+
+
+func _mark_met(id: String) -> void:
+	if GameState.met.has(id):
+		return
+	GameState.met[id] = true
+	var d: Dictionary = Content.NPCS[id]
+	GameState.add_journal(clock_str(), "Увидел: %s %s." % [d.title, d.name], false, "service")
+	show_toast("НОВОЕ ЛИЦО: %s %s" % [String(d.title).split(",")[0], d.name])
+	Sfx.play("rustle", -12.0)
+
+
+## Визит офицера в помещение связи: реплики по очереди, когда игрок свободен.
+func _on_npc_arrived(id: String, wp: String) -> void:
+	if wp != "comm":
+		return
+	var key := "visit_%s_%d" % [id, GameState.chapter]
+	if GameState.has_flag(key) or Chat.visit_lines(id, GameState.chapter).is_empty():
+		return
+	GameState.set_flag(key)
+	_visit_queue.append(id)
+
+
+func _visit_tick() -> void:
+	if _visit_queue.is_empty() or busy or interacting or repair_open or pause_open or journal_panel.visible or in_call:
+		return
+	if menu != null and menu.visible:
+		return
+	var id: String = _visit_queue.pop_front()
+	_do_visit(id)
+
+
+func _do_visit(id: String) -> void:
+	interacting = true
+	_mark_met(id)
+	Sfx.play("door_open", -8.0)
+	npcs.bark(id, "")
+	var lines: Array = Chat.visit_lines(id, GameState.chapter)
+	await _say_free(lines)
+	if id == "pogodin":
+		GameState.adjust("suspicion", 1)
+	interacting = false
+
+
+## Камера разговора: крупный план лица собеседника (узкий FOV, подсветка лица).
+func _talk_cam(id: String, on: bool) -> void:
+	var cam: Camera3D = world.walk_cam
+	var parts: Dictionary = npcs.parts[id]
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.set_ease(Tween.EASE_IN_OUT)
+	tw.set_trans(Tween.TRANS_SINE)
+	if on:
+		_cam_saved = {"xf": cam.transform, "fov": cam.fov, "near": cam.near}
+		var fp: Vector3 = npcs.face_point(id)
+		var pp: Vector3 = player.global_position
+		var dir := Vector3(pp.x - fp.x, 0, pp.z - fp.z).normalized()
+		var t := Transform3D(Basis.IDENTITY, fp + dir * 0.82 + Vector3(0, 0.02, 0))
+		t = t.looking_at(fp + Vector3(0, -0.035, 0), Vector3.UP)
+		tw.tween_property(cam, "global_transform", t, 0.55)
+		tw.tween_property(cam, "fov", 34.0, 0.55)
+		for m in parts.mats:
+			(m as ShaderMaterial).set_shader_parameter("self_light", 0.2)
+	else:
+		for m in parts.mats:
+			(m as ShaderMaterial).set_shader_parameter("self_light", 0.0)
+		if not _cam_saved.is_empty():
+			tw.tween_property(cam, "global_transform", player.global_transform * (_cam_saved.xf as Transform3D), 0.4)
+			tw.tween_property(cam, "fov", _cam_saved.fov, 0.4)
+	await tw.finished
+	if not on and not _cam_saved.is_empty():
+		cam.transform = _cam_saved.xf
+		cam.fov = _cam_saved.fov
+		_cam_saved = {}
+
+
 func _talk(id: String) -> void:
 	var d: Dictionary = Content.NPCS[id]
 	npcs.talking_id = id
 	npcs.director.pause_actor(id, true)
 	npcs.face_player(id, player.global_position)
 	npcs.bark(id, "")
+	_mark_met(id)
+	busy = true
+	update_hud()
+	await _talk_cam(id, true)
 	var ch := GameState.chapter
 	var pick := {}
 	for t in Content.talks(id):
@@ -428,9 +557,8 @@ func _talk(id: String) -> void:
 		break
 	GameState.note_talk(id)
 	advance_clock(2)
-	if pick.is_empty():
-		await _say_free(Content.repeat_lines(id, ch, GameState))
-	else:
+	var who: String = d.name
+	if not pick.is_empty():
 		GameState.set_flag("talk_" + pick.once)
 		await say(pick.lines)
 		if pick.has("choice"):
@@ -439,8 +567,40 @@ func _talk(id: String) -> void:
 				labels.append(o.text)
 			var idx: int = await choose(labels)
 			await apply_opt(pick.choice[idx])
-		busy = false
-		update_hud()
+	# меню тем: каждая тема — один раз за главу
+	var asked := 0
+	while true:
+		var labels: Array = []
+		var keys: Array = []
+		for tp in [["service", "КАК СЛУЖБА?"], ["rumor", "ЧТО СЛЫШНО?"]]:
+			if not GameState.has_flag("c_%s_%s_%d" % [id, tp[0], ch]):
+				labels.append(tp[1])
+				keys.append(tp[0])
+		if ch >= 3 and not GameState.has_flag("c_%s_about13" % id):
+			labels.append("ПРО ЛИНИЮ 13")
+			keys.append("about13")
+		labels.append("[УЙТИ]")
+		keys.append("leave")
+		if keys.size() == 1 and asked == 0 and pick.is_empty():
+			await say(Content.repeat_lines(id, ch, GameState))
+			break
+		var i: int = await choose(labels)
+		var key: String = keys[i]
+		if key == "leave":
+			break
+		asked += 1
+		if key == "about13":
+			GameState.set_flag("c_%s_about13" % id)
+			var a13: Dictionary = Chat.DATA[id].about13
+			await say([[who, a13.text]])
+			await apply_opt({"trust": a13.trust, "flag": a13.flag, "fx": a13.fx})
+		else:
+			GameState.set_flag("c_%s_%s_%d" % [id, key, ch])
+			await say([[who, Chat.topic_text(id, key, ch)]])
+		advance_clock(1)
+	await _talk_cam(id, false)
+	busy = false
+	update_hud()
 	if id == "pogodin" and GameState.has_flag("opened_door") and not GameState.has_flag("pogodin_noted_door"):
 		GameState.set_flag("pogodin_noted_door")
 		GameState.adjust("suspicion", 4)
@@ -619,10 +779,10 @@ func open_journal() -> void:
 		var vb := journal_list.get_parent().get_parent()
 		vb.add_child(_jtabs_row)
 		vb.move_child(_jtabs_row, 1)
-		for p in [["all", "ВСЕ"], ["service", "СЛУЖЕБНЫЕ"], ["personal", "ЛИЧНЫЕ"], ["strange", "НЕОБЪЯСНИМОЕ"], ["docs", "ДОКУМЕНТЫ"]]:
+		for p in [["all", "ВСЕ"], ["service", "СЛУЖЕБНЫЕ"], ["personal", "ЛИЧНЫЕ"], ["strange", "НЕОБЪЯСНИМОЕ"], ["docs", "ДОКУМЕНТЫ"], ["people", "ЛИЦА"]]:
 			var b := _button(p[1])
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.add_theme_font_size_override("font_size", 10)
+			b.add_theme_font_size_override("font_size", 8)
 			b.pressed.connect(func(): _jtab = p[0]; _fill_journal())
 			_jtabs_row.add_child(b)
 	_fill_journal()
@@ -634,7 +794,7 @@ func open_journal() -> void:
 func _fill_journal() -> void:
 	for c in journal_list.get_children():
 		c.queue_free()
-	var fs := int(12 * Settings.text_scale)
+	var fs := body_size()
 	if _jtab == "docs":
 		if GameState.docs_found.is_empty():
 			journal_list.add_child(_label("Документов пока нет. Осматривай помещения.", fs, Color(0.3, 0.2, 0.15)))
@@ -649,6 +809,30 @@ func _fill_journal() -> void:
 			star.custom_minimum_size = Vector2(36, 26)
 			star.pressed.connect(func(): GameState.toggle_evidence(id); star.text = "★" if GameState.evidence_marked.has(id) else "☆")
 			row.add_child(star)
+			journal_list.add_child(row)
+		return
+	if _jtab == "people":
+		if GameState.met.is_empty():
+			journal_list.add_child(_label("Вы пока никого не встретили. Выйдите из помещения связи.", fs, Color(0.3, 0.2, 0.15)))
+		for id in Content.NPCS.keys():
+			if not GameState.met.has(id):
+				continue
+			var d: Dictionary = Content.NPCS[id]
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			var tex := AtlasTexture.new()
+			tex.atlas = load("res://assets/textures/chars/face_%s.png" % id)
+			tex.region = Rect2(64, 34, 128, 100)
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.custom_minimum_size = Vector2(52, 40)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_SCALE
+			row.add_child(tr)
+			var l2 := _label("%s %s\n%s" % [String(d.title).split(",")[0], d.name, d.bio], fs, Color(0.12, 0.1, 0.2))
+			l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(l2)
 			journal_list.add_child(row)
 		return
 	var shown := 0
@@ -794,10 +978,10 @@ func build_settings(from_menu: bool) -> void:
 		_slider(list, p[1], 0.0, 1.0, Settings.vol[p[0]], func(v): Settings.vol[p[0]] = v; Settings.apply())
 	_slider(list, "Чувствительность камеры", 0.4, 2.5, Settings.sensitivity, func(v): Settings.sensitivity = v; Settings.apply())
 	_slider(list, "Размер текста", 0.8, 1.6, Settings.text_scale, func(v): Settings.text_scale = v; Settings.apply())
-	list.add_child(_label("Качество", 12, C_BRASS))
+	list.add_child(_label("Картинка", 12, C_BRASS))
 	var qrow := HBoxContainer.new()
 	list.add_child(qrow)
-	var names := ["НИЗКОЕ", "СРЕДНЕЕ", "ВЫСОКОЕ"]
+	var names := ["ЧИСТАЯ", "СТАНДАРТ", "РЕТРО (ДРОЖАНИЕ)"]
 	for i in 3:
 		var qb := _button(names[i] + (" ●" if Settings.quality == i else ""))
 		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL

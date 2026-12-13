@@ -45,7 +45,7 @@ func _build_menu() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu.add_child(bg)
-	var title := _label("ПОСЛЕДНЯЯ ЛИНИЯ", 30, Color(0.85, 0.3, 0.25))
+	var title := _label("ПОСЛЕДНЯЯ ЛИНИЯ", 24, Color(0.85, 0.3, 0.25))
 	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	title.offset_left = -200
 	title.offset_right = 200
@@ -364,11 +364,18 @@ func _call_prelude(line: int) -> void:
 		await say([["Погодин", "Телефонист, где вы ходите? Вызов горел."], ["Вы", "Виноват."]])
 
 
+var dbg := ""
+
+
 func _run_call(s: Dictionary) -> void:
 	var line: int = s.line
+	dbg = "prelude"
 	await _call_prelude(line)
+	await ensure_desk()
 	in_call = true
+	dbg = "req"
 	await say(s.req)
+	dbg = "after_req"
 	if s.has("ask"):
 		await _run_choice(s.ask)
 	if s.get("strange_end", false):
@@ -377,7 +384,9 @@ func _run_call(s: Dictionary) -> void:
 		await get_tree().create_timer(1.0).timeout
 	var target: int = s.target
 	if target > 0:
+		dbg = "connect"
 		await _do_connect(target, line)
+		dbg = "talk"
 		await say(s.talk)
 	if s.has("after"):
 		await say(s.after)
@@ -396,6 +405,7 @@ func _run_call(s: Dictionary) -> void:
 func _run_ghost(s: Dictionary) -> void:
 	var line: int = s.line
 	await _call_prelude(line)
+	await ensure_desk()
 	in_call = true
 	await say(s.talk)
 	_hangup()

@@ -130,7 +130,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if not active:
 		return
-	var font := ThemeDB.fallback_font
+	var font := preload("res://assets/fonts/PressStart2P-Regular.ttf")
 	var r := _rects()
 	# прицел
 	var c := size * 0.5
@@ -175,12 +175,12 @@ func _draw() -> void:
 		else:
 			draw_rect(rc, col)
 			draw_rect(rc, border, false, 1.5)
-		var fs := 10 if k != "pause" else 12
+		var fs := 8
 		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
 		draw_string(font, rc.get_center() + Vector2(-tw * 0.5, fs * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.88, 0.86, 0.76))
 	# подсказка по предмету
 	if prompt != "":
-		var fs2 := 12
+		var fs2 := 8
 		var txt := prompt + ("  [заперто]" if prompt_locked else "")
 		var w2 := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fs2).x
 		var pos := Vector2(size.x * 0.5 - w2 * 0.5, size.y * 0.5 + 34.0)

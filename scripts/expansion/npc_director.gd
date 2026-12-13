@@ -17,6 +17,29 @@ func register_actor(npc_id: String, actor: Node3D, agent: NavigationAgent3D, rou
 	if not route.is_empty():
 		agent.target_position = _waypoint_position(route[0])
 
+## Заменить маршрут и расписание (смена главы): точки route и записи entries.
+func replace_route(npc_id: String, route: Array[String], entries: Array[Dictionary]) -> void:
+	if not actors.has(npc_id):
+		return
+	actors[npc_id].route = route
+	actors[npc_id].route_index = clampi(int(actors[npc_id].route_index), 0, maxi(route.size() - 1, 0))
+	schedules[npc_id] = entries.duplicate(true)
+
+## Текущая точка маршрута актёра.
+func current_waypoint(npc_id: String) -> String:
+	if not actors.has(npc_id) or actors[npc_id].route.is_empty():
+		return ""
+	return actors[npc_id].route[clampi(int(actors[npc_id].route_index), 0, actors[npc_id].route.size() - 1)]
+
+## Пересчитать цель по текущей точке расписания (после смены маршрута/появления).
+func retarget(npc_id: String) -> void:
+	if not actors.has(npc_id):
+		return
+	var data: Dictionary = actors[npc_id]
+	if data.route.is_empty():
+		return
+	data.agent.target_position = _waypoint_position(current_waypoint(npc_id))
+
 func set_schedule(npc_id: String, entries: Array[Dictionary]) -> void:
 	schedules[npc_id] = entries.duplicate(true)
 

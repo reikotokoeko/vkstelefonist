@@ -5,6 +5,7 @@ const WorldScript := preload("res://scripts/world.gd")
 const BoardScript := preload("res://scripts/board.gd")
 const Story := preload("res://scripts/story.gd")
 const POST := preload("res://shaders/post.gdshader")
+const FONT := preload("res://assets/fonts/PressStart2P-Regular.ttf")
 
 signal tapped
 signal choice_made(index: int)
@@ -39,7 +40,7 @@ var _skip_type := false
 var _dragging := false
 var _drag_moved := 0.0
 
-const C_TEXT := Color(0.86, 0.86, 0.78)
+const C_TEXT := Color(0.93, 0.9, 0.6)   # кремово-жёлтый, как в Fears to Fathom
 const C_BRASS := Color(0.85, 0.72, 0.35)
 const C_RED := Color(0.95, 0.3, 0.25)
 
@@ -47,6 +48,14 @@ const C_RED := Color(0.95, 0.3, 0.25)
 # ---------- построение интерфейса ----------
 
 func build_scene() -> void:
+	var pf: FontFile = FONT
+	pf.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	pf.hinting = TextServer.HINTING_NONE
+	pf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	var th := Theme.new()
+	th.default_font = pf
+	th.default_font_size = 8
+	theme = th
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	world = WorldScript.new()
 	add_child(world)
@@ -108,10 +117,10 @@ func build_scene() -> void:
 	dlg.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	dlg.offset_left = 8
 	dlg.offset_right = -8
-	dlg.offset_top = -102
+	dlg.offset_top = -92
 	dlg.offset_bottom = -6
 	dlg.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	dlg.add_theme_stylebox_override("panel", _style(Color(0.02, 0.03, 0.02, 0.92), Color(0.45, 0.42, 0.3)))
+	dlg.add_theme_stylebox_override("panel", _style(Color(0.0, 0.0, 0.0, 0.5), Color(0, 0, 0, 0)))
 	dlg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dlg.visible = false
 	ui.add_child(dlg)
@@ -132,12 +141,14 @@ func build_scene() -> void:
 
 	# выбор
 	choice_box = VBoxContainer.new()
-	choice_box.set_anchors_preset(Control.PRESET_CENTER)
-	choice_box.offset_left = -190
-	choice_box.offset_right = 190
-	choice_box.offset_top = -60
-	choice_box.offset_bottom = 60
-	choice_box.add_theme_constant_override("separation", 8)
+	choice_box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	choice_box.offset_left = 110
+	choice_box.offset_right = -20
+	choice_box.offset_top = -170
+	choice_box.offset_bottom = -22
+	choice_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	choice_box.alignment = BoxContainer.ALIGNMENT_END
+	choice_box.add_theme_constant_override("separation", 4)
 	choice_box.visible = false
 	ui.add_child(choice_box)
 
@@ -154,7 +165,7 @@ func _build_narr() -> void:
 	narr_panel.visible = false
 	narr_panel.gui_input.connect(_on_catcher_input)
 	ui.add_child(narr_panel)
-	narr_label = _label("", 14, C_TEXT)
+	narr_label = _label("", 16, C_TEXT)
 	narr_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	narr_label.offset_left = 40
 	narr_label.offset_right = -40
@@ -219,10 +230,22 @@ func _style(bg: Color, border: Color) -> StyleBoxFlat:
 	return sb
 
 
+## Пиксельный шрифт чёток на кратных 8: мелкий текст 8, заголовки 16/24.
+static func fs(size: int) -> int:
+	return 8 if size < 15 else (16 if size < 24 else 24)
+
+
+func body_size() -> int:
+	return 8 if Settings.text_scale < 1.1 else (10 if Settings.text_scale < 1.3 else 12)
+
+
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", fs(size))
+	if color.get_luminance() > 0.4:
+		l.add_theme_constant_override("outline_size", 2)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	l.add_theme_color_override("font_color", color)
 	return l
 
@@ -230,7 +253,7 @@ func _label(text: String, size: int, color: Color) -> Label:
 func _button(text: String) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_font_size_override("font_size", 8)
 	b.add_theme_color_override("font_color", C_TEXT)
 	b.add_theme_color_override("font_hover_color", C_BRASS)
 	b.add_theme_color_override("font_pressed_color", C_BRASS)
@@ -238,7 +261,7 @@ func _button(text: String) -> Button:
 	b.add_theme_stylebox_override("hover", _style(Color(0.1, 0.12, 0.08, 0.95), C_BRASS))
 	b.add_theme_stylebox_override("pressed", _style(Color(0.16, 0.14, 0.06, 0.95), C_BRASS))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.custom_minimum_size = Vector2(0, 26)
+	b.custom_minimum_size = Vector2(0, 24)
 	b.pressed.connect(func(): Sfx.play("ui_click", -6.0))
 	return b
 
@@ -330,17 +353,21 @@ func _speaker_color(who: String) -> Color:
 	return C_BRASS
 
 
+var sl_dbg := ""
+
+
 func show_line(who: String, text: String, strange: bool = false) -> void:
+	sl_dbg = "start:" + text.left(12)
 	tap_catcher.visible = true
 	dlg.visible = true
 	dlg_name.text = who
 	dlg_name.add_theme_color_override("font_color", _speaker_color(who))
 	dlg_text.text = text
 	dlg_text.visible_characters = 0
-	dlg_text.add_theme_color_override("font_color", C_RED if strange else (Color(0.7, 0.7, 0.66) if who == "" else C_TEXT))
+	dlg_text.add_theme_color_override("font_color", C_RED if strange else (Color(0.72, 0.7, 0.55) if who == "" else C_TEXT))
 	dlg_arrow.visible = false
-	dlg_text.add_theme_font_size_override("font_size", int(12 * Settings.text_scale))
-	dlg_name.add_theme_font_size_override("font_size", int(12 * Settings.text_scale))
+	dlg_text.add_theme_font_size_override("font_size", body_size())
+	dlg_name.add_theme_font_size_override("font_size", 8)
 	if strange:
 		GameState.adjust("composure", -2)
 		glitch(0.9, 0.5)
@@ -362,7 +389,9 @@ func show_line(who: String, text: String, strange: bool = false) -> void:
 	_typing = false
 	_skip_type = false
 	dlg_arrow.visible = true
+	sl_dbg = "wait_tap:" + text.left(12)
 	await tapped
+	sl_dbg = "done"
 	dlg_arrow.visible = false
 
 
@@ -396,11 +425,44 @@ func choose(options: Array) -> int:
 	update_hud()
 	for c in choice_box.get_children():
 		c.queue_free()
+	var head := _label("...", 8, C_TEXT)
+	choice_box.add_child(head)
+	var markers: Array = []
 	for i in options.size():
-		var b := _button(options[i])
-		b.custom_minimum_size = Vector2(0, 30)
-		b.pressed.connect(func(): choice_made.emit(i))
-		choice_box.add_child(b)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var mk := _label("", 8, Color(1, 1, 1))
+		mk.custom_minimum_size = Vector2(10, 0)
+		markers.append(mk)
+		row.add_child(mk)
+		var b := Button.new()
+		b.text = String(options[i])
+		b.flat = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 20)
+		b.add_theme_font_size_override("font_size", body_size())
+		b.add_theme_constant_override("outline_size", 2)
+		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		for col in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(col, C_TEXT)
+		for st in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_entered.connect(func():
+			for k in markers.size():
+				markers[k].text = "■" if k == i else "")
+		b.button_down.connect(func():
+			for k in markers.size():
+				markers[k].text = "■" if k == i else "")
+		b.pressed.connect(func():
+			Sfx.play("ui_click", -6.0)
+			choice_made.emit(i))
+		row.add_child(b)
+		choice_box.add_child(row)
+	if not markers.is_empty():
+		markers[mini(1, markers.size() - 1)].text = "■"
 	choice_box.visible = true
 	var idx: int = await choice_made
 	choice_box.visible = false

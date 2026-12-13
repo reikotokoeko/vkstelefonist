@@ -44,7 +44,7 @@ func _main() -> void:
 			get_tree().quit(0)
 			return
 		if stall > 25.0:
-			_log("STALL at %s busy=%s walking=%s interacting=%s free=%s repair=%s dlg=%s narr=%s choice=%s tap=%s typing=%s hint=%s clk=%s" % [prog, m.busy, m.walking, m.interacting, m.free_active, m.repair_open, m.dlg.visible, m.narr_panel.visible, m.choice_box.visible, m.tap_catcher.visible, m._typing, m.hint_label.text, m.clock_label.text])
+			_log("STALL at %s busy=%s walking=%s interacting=%s free=%s repair=%s dlg=%s narr=%s choice=%s tap=%s typing=%s hint=%s clk=%s dbg=%s sl=%s fl=%s incall=%s tl=%s" % [prog, m.busy, m.walking, m.interacting, m.free_active, m.repair_open, m.dlg.visible, m.narr_panel.visible, m.choice_box.visible, m.tap_catcher.visible, m._typing, m.hint_label.text, m.clock_label.text, m.dbg, m.sl_dbg, m.free_left, m.in_call, m.get_tree().get_node_count() if false else m.board.visible])
 			get_tree().quit(2)
 			return
 		if not m._running and t > 3.0:
@@ -68,8 +68,8 @@ func _tick() -> void:
 				else:
 					c._close()
 		return
-	if m.choice_box.visible and m.choice_box.get_child_count() > 0:
-		var n: int = m.choice_box.get_child_count()
+	if m.choice_box.visible and m.choice_box.get_child_count() > 1:
+		var n: int = m.choice_box.get_child_count() - 1
 		if OS.has_environment("LASTLINE_BOT_FORCE") and GameState.chapter == 5 and n >= 4:
 			_log("FINAL_OPTIONS=%d" % n)
 			m.choice_made.emit(n - 1)

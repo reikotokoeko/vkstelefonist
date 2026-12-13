@@ -87,7 +87,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	var font := ThemeDB.fallback_font
+	var font := preload("res://assets/fonts/PressStart2P-Regular.ttf")
 	# корпус
 	draw_rect(_panel, Color(0.07, 0.09, 0.07))
 	draw_rect(_panel, Color(0.28, 0.3, 0.26), false, 2.0)
@@ -112,7 +112,7 @@ func _draw() -> void:
 		draw_circle(p, 13.0, Color(0.45, 0.42, 0.3), false, 1.5)
 		draw_circle(p, 5.0, Color(0.0, 0.0, 0.0) if not busy else Color(0.6, 0.5, 0.2))
 		var label := "%02d %s" % [id, NAMES.get(id, "")]
-		draw_string(font, p + Vector2(-34, 28), label, HORIZONTAL_ALIGNMENT_CENTER, 68.0, 9, Color(0.72, 0.74, 0.62))
+		draw_string(font, p + Vector2(-34, 28), label, HORIZONTAL_ALIGNMENT_CENTER, 68.0, 8, Color(0.72, 0.74, 0.62))
 	# шнуры
 	var base_y := _panel.end.y + 14.0
 	if front != -1 and _centers.has(front):
